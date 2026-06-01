@@ -1,0 +1,21 @@
+[Unit]
+Description=CloudCLI (Claude Code web UI)
+Documentation=https://github.com/siteboon/claudecodeui
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=administrator
+Group=administrator
+WorkingDirectory=/opt/cloudcli
+EnvironmentFile=/opt/cloudcli/.env
+ExecStart=/home/administrator/.nvm/versions/node/v22.22.3/bin/node /opt/cloudcli/dist-server/server/index.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/opt/cloudcli /home/administrator/.claude /home/administrator/.cloudcli
+
+[Install]
+WantedBy=multi-user.target

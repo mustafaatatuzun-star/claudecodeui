@@ -114,7 +114,10 @@ CLAUDE.md
 # Database files
 *.db
 *.sqlite
-*.sqlite3 
+*.sqlite3
+# Database backups (e.g. auth.db.bak_20260531_021951)
+*.db.bak*
+*.db.bak_*
 
 logs
 dev-debug.log
