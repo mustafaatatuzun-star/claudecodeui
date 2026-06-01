@@ -11,6 +11,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { authenticatedFetch } from '../utils/api';
 import type { LLMProvider } from '../types/app';
+import { thinkingStreamId } from './thinkingStream';
 
 // ─── NormalizedMessage (mirrors server/adapters/types.js) ────────────────────
 
@@ -205,7 +206,13 @@ function rewriteMessageSessionId(
   toSessionId: string,
 ): NormalizedMessage {
   const streamingSourceId = `__streaming_${fromSessionId}`;
-  const nextId = msg.id === streamingSourceId ? `__streaming_${toSessionId}` : msg.id;
+  const thinkingSourceId = thinkingStreamId(fromSessionId);
+  const nextId =
+    msg.id === streamingSourceId
+      ? `__streaming_${toSessionId}`
+      : msg.id === thinkingSourceId
+        ? thinkingStreamId(toSessionId)
+        : msg.id;
 
   if (msg.sessionId === toSessionId && nextId === msg.id) {
     return msg;

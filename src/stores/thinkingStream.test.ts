@@ -14,6 +14,8 @@ test('upsert creates one live thinking message and replaces it on update', () =>
   assert.equal(rt[0].kind, 'thinking');
   assert.equal(rt[0].live, true);
   assert.equal(rt[0].content, 'Think');
+  assert.equal(rt[0].sessionId, 'sess-1');
+  assert.equal(rt[0].provider, 'claude');
 
   rt = upsertThinkingStream(rt, 'sess-1', 'Think harder', 'claude', '2026-06-01T00:00:01.000Z');
   assert.equal(rt.length, 1);
@@ -35,4 +37,11 @@ test('remove deletes the live thinking message; absent is a no-op (same ref)', (
 
   const again = removeThinkingStream(removed, 'sess-1');
   assert.equal(again, removed);
+});
+
+test('upsert does not mutate the input array', () => {
+  const original = upsertThinkingStream([], 'sess-1', 'Think', 'claude', '2026-06-01T00:00:00.000Z');
+  const updated = upsertThinkingStream(original, 'sess-1', 'Think harder', 'claude', '2026-06-01T00:00:01.000Z');
+  assert.notEqual(updated, original);
+  assert.equal(original[0].content, 'Think');
 });

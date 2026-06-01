@@ -27,8 +27,9 @@ export function upsertThinkingStream(
     sessionId,
     timestamp,
     provider,
-    // Rendered as a thinking block (the converter's `case 'thinking'`); the
-    // `live` flag is what distinguishes it from a finalized thinking message.
+    // Rendered as a thinking block (kind === 'thinking'); `live: true` is
+    // available to the renderer to distinguish an in-progress preview from a
+    // finalized thinking message.
     kind: 'thinking',
     content: accumulatedText,
     live: true,
