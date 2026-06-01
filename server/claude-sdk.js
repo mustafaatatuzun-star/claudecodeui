@@ -510,6 +510,55 @@ function isUnmodifiableThinkingError(error) {
 }
 
 /**
+ * User-facing guidance shown when a session can no longer be resumed because a
+ * signed extended-thinking block in the latest assistant turn can't be
+ * re-validated by the Anthropic API (see isUnmodifiableThinkingError).
+ */
+const UNRESUMABLE_THINKING_MESSAGE = `This conversation can't be continued. It grew long enough that Claude Code summarized its history, and an extended-thinking block in the last turn can no longer be verified by the Anthropic API — a known limitation when resuming long sessions that used Think/Ultrathink. Your messages are safe and still readable, but this thread is stuck. Please start a new conversation to keep going. Tip: keep long-running work in shorter sessions, or turn off Think/Ultrathink for very long ones.`;
+
+/**
+ * Extracts the human-readable text from an SDK assistant message, whose
+ * `message.content` may be a plain string or an array of content blocks.
+ * @param {unknown} message - SDK stream message
+ * @returns {string}
+ */
+function extractAssistantText(message) {
+  const content = message && message.message && message.message.content;
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (Array.isArray(content)) {
+    return content
+      .filter(part => part && part.type === 'text' && typeof part.text === 'string')
+      .map(part => part.text)
+      .join('\n');
+  }
+  return '';
+}
+
+/**
+ * Claude Code surfaces Anthropic API errors as a streamed *assistant* message
+ * carrying a structured `error` code (SDKAssistantMessageError, e.g.
+ * 'invalid_request' for a 400) — it does NOT throw, so the catch block in
+ * queryClaudeSDK never sees them and they would otherwise be normalized into
+ * plain assistant chat text (the raw "API Error: <status> {...}" string).
+ * Detect that case so the loop can route it to a proper `error` event with
+ * actionable guidance. [ADDED 2026-06-01]
+ * @param {unknown} message - SDK stream message
+ * @returns {string|null} user-facing error text, or null if not an API error
+ */
+function getClaudeApiErrorContent(message) {
+  if (!message || message.type !== 'assistant' || !message.error) {
+    return null;
+  }
+  const rawText = extractAssistantText(message).trim();
+  if (isUnmodifiableThinkingError(rawText)) {
+    return UNRESUMABLE_THINKING_MESSAGE;
+  }
+  return rawText || `Claude API error (${message.error}).`;
+}
+
+/**
  * Executes a Claude query using the SDK
  * @param {string} command - User prompt/command
  * @param {Object} options - Query options
@@ -714,6 +763,16 @@ async function queryClaudeSDK(command, options = {}, ws) {
       const transformedMessage = transformMessage(message);
       const sid = capturedSessionId || sessionId || null;
 
+      // Claude Code streams Anthropic API errors as an assistant message with a
+      // structured `error` code (it does NOT throw), so the catch block below
+      // never sees them and the normalizer would surface the raw "API Error: …"
+      // text as assistant chat. Route it to a proper error event here instead.
+      const apiErrorContent = getClaudeApiErrorContent(message);
+      if (apiErrorContent) {
+        ws.send(createNormalizedMessage({ kind: 'error', content: apiErrorContent, sessionId: sid, provider: 'claude' }));
+        continue;
+      }
+
       // Use adapter to normalize SDK events into NormalizedMessage[]
       const normalized = sessionsService.normalizeMessage('claude', transformedMessage, sid);
       for (const msg of normalized) {
@@ -770,7 +829,7 @@ async function queryClaudeSDK(command, options = {}, ws) {
     if (!installed) {
       errorContent = 'Claude Code is not installed. Please install it first: https://docs.anthropic.com/en/docs/claude-code';
     } else if (isUnmodifiableThinkingError(error)) { // [ADDED 2026-06-01] long-session interleaved-thinking resume can no longer validate a signed thinking block
-      errorContent = `This conversation can't be continued. It grew long enough that Claude Code summarized its history, and an extended-thinking block in the last turn can no longer be verified by the Anthropic API — a known limitation when resuming long sessions that used Think/Ultrathink. Your messages are safe and still readable, but this thread is stuck. Please start a new conversation to keep going. Tip: keep long-running work in shorter sessions, or turn off Think/Ultrathink for very long ones.`;
+      errorContent = UNRESUMABLE_THINKING_MESSAGE;
     } else {
       errorContent = error.message;
     }
@@ -885,5 +944,7 @@ export {
   getActiveClaudeSDKSessions,
   resolveToolApproval,
   getPendingApprovalsForSession,
-  reconnectSessionWriter
+  reconnectSessionWriter,
+  getClaudeApiErrorContent,
+  isUnmodifiableThinkingError
 };
