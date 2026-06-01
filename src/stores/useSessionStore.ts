@@ -78,6 +78,8 @@ export interface NormalizedMessage {
   // Cursor-specific ordering
   sequence?: number;
   rowid?: number;
+  /** True while this thinking message is a live streaming preview. */
+  live?: boolean;
 }
 
 // ─── Per-session slot ────────────────────────────────────────────────────────
