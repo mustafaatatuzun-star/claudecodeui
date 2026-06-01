@@ -20,6 +20,9 @@ export type MessageKind =
   | 'tool_use'
   | 'tool_result'
   | 'thinking'
+  // Wire-only: live reasoning chunks. The realtime handler consumes these and
+  // routes them through updateThinkingStream (which stores a `kind: 'thinking'`
+  // preview); a `thinking_delta` message is never persisted or rendered directly.
   | 'thinking_delta'
   | 'stream_delta'
   | 'stream_end'
