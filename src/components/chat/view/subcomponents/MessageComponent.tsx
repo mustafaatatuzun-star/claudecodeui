@@ -392,8 +392,13 @@ const MessageComponent = memo(({ message, prevMessage, createDiff, onFileOpen, o
                 </div>
               </div>
             ) : message.isThinking ? (
-              /* Thinking messages — Reasoning component (ai-elements pattern) */
-              <Reasoning defaultOpen={false}>
+              /* Thinking messages — Reasoning component (ai-elements pattern).
+                 Live previews stream open with a shimmer "Thinking…" header;
+                 finalized blocks render collapsed as before. */
+              <Reasoning
+                isStreaming={Boolean(message.isThinkingLive)}
+                defaultOpen={message.isThinkingLive ? undefined : false}
+              >
                 <ReasoningTrigger />
                 <ReasoningContent>
                   <Markdown className="prose prose-sm prose-gray max-w-none dark:prose-invert">
