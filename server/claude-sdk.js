@@ -223,6 +223,11 @@ function mapCliOptionsToSDK(options = {}) {
     sdkOptions.resume = sessionId;
   }
 
+  // Emit SDKPartialAssistantMessage stream events so the web can render
+  // extended-thinking content live. The final complete message still arrives,
+  // so text, token-budget, and error handling are unaffected.
+  sdkOptions.includePartialMessages = true;
+
   return sdkOptions;
 }
 
