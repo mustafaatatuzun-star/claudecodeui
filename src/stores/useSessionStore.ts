@@ -11,7 +11,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { authenticatedFetch } from '../utils/api';
 import type { LLMProvider } from '../types/app';
-import { thinkingStreamId } from './thinkingStream';
+import { thinkingStreamId, upsertThinkingStream, removeThinkingStream } from './thinkingStream';
 
 // ─── NormalizedMessage (mirrors server/adapters/types.js) ────────────────────
 
@@ -20,6 +20,7 @@ export type MessageKind =
   | 'tool_use'
   | 'tool_result'
   | 'thinking'
+  | 'thinking_delta'
   | 'stream_delta'
   | 'stream_end'
   | 'error'
@@ -578,6 +579,39 @@ export function useSessionStore() {
   }, [notify, resolveSessionId]);
 
   /**
+   * Update or create the live thinking preview (accumulated reasoning so far).
+   * Uses a well-known ephemeral id so successive deltas replace it in place.
+   */
+  const updateThinkingStream = useCallback((sessionId: string, accumulatedText: string, msgProvider: LLMProvider) => {
+    const resolvedSessionId = resolveSessionId(sessionId) ?? sessionId;
+    const slot = getSlot(resolvedSessionId);
+    slot.realtimeMessages = upsertThinkingStream(
+      slot.realtimeMessages,
+      resolvedSessionId,
+      accumulatedText,
+      msgProvider,
+      new Date().toISOString(),
+    );
+    recomputeMergedIfNeeded(slot);
+    notify(resolvedSessionId);
+  }, [getSlot, notify, resolveSessionId]);
+
+  /**
+   * Remove the live thinking preview (the authoritative thinking block has
+   * arrived, or the turn ended). No-op when no preview exists.
+   */
+  const clearThinkingStream = useCallback((sessionId: string) => {
+    const resolvedSessionId = resolveSessionId(sessionId) ?? sessionId;
+    const slot = storeRef.current.get(resolvedSessionId);
+    if (!slot) return;
+    const next = removeThinkingStream(slot.realtimeMessages, resolvedSessionId);
+    if (next === slot.realtimeMessages) return;
+    slot.realtimeMessages = next;
+    recomputeMergedIfNeeded(slot);
+    notify(resolvedSessionId);
+  }, [notify, resolveSessionId]);
+
+  /**
    * Clear realtime messages for a session (e.g., after stream completes and server fetch catches up).
    */
   const clearRealtime = useCallback((sessionId: string) => {
@@ -685,6 +719,8 @@ export function useSessionStore() {
     isStale,
     updateStreaming,
     finalizeStreaming,
+    updateThinkingStream,
+    clearThinkingStream,
     clearRealtime,
     getMessages,
     getSessionSlot,
@@ -693,6 +729,7 @@ export function useSessionStore() {
     getSlot, has, fetchFromServer, fetchMore,
     appendRealtime, appendRealtimeBatch, refreshFromServer,
     setActiveSession, setStatus, isStale, updateStreaming, finalizeStreaming,
+    updateThinkingStream, clearThinkingStream,
     clearRealtime, getMessages, getSessionSlot, replaceSessionId,
   ]);
 }
