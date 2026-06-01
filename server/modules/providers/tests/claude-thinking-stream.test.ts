@@ -45,6 +45,25 @@ test('stream_event signature_delta is ignored', () => {
   assert.equal(out.length, 0);
 });
 
+test('stream_event thinking_delta with empty thinking string is ignored', () => {
+  const out = provider.normalizeMessage(
+    {
+      type: 'stream_event',
+      event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: '' } },
+    },
+    'sess-1',
+  );
+  assert.equal(out.length, 0);
+});
+
+test('stream_event with a non-content_block_delta inner type returns empty', () => {
+  const out = provider.normalizeMessage(
+    { type: 'stream_event', event: { type: 'message_start', message: {} } },
+    'sess-1',
+  );
+  assert.equal(out.length, 0);
+});
+
 test('final assistant message with a thinking block still normalizes to a thinking message', () => {
   const out = provider.normalizeMessage(
     { message: { role: 'assistant', content: [{ type: 'thinking', thinking: 'final reasoning' }] } },
