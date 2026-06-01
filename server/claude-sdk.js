@@ -495,6 +495,21 @@ async function loadMcpConfig(cwd) {
 }
 
 /**
+ * Detects the Anthropic 400 raised when resuming a long session whose latest
+ * assistant turn still carries an extended-thinking block that can no longer be
+ * validated ("`thinking` or `redacted_thinking` blocks ... cannot be modified").
+ * This happens after Claude Code summarizes a long interleaved-thinking history
+ * on resume; the conversation becomes un-resumable, so we surface a clear,
+ * actionable message instead of the raw API error. [ADDED 2026-06-01]
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+function isUnmodifiableThinkingError(error) {
+  const message = String((error && error.message) || error || '');
+  return message.includes('cannot be modified') && /thinking/i.test(message);
+}
+
+/**
  * Executes a Claude query using the SDK
  * @param {string} command - User prompt/command
  * @param {Object} options - Query options
@@ -748,9 +763,17 @@ async function queryClaudeSDK(command, options = {}, ws) {
 
     // Check if Claude CLI is installed for a clearer error message
     const installed = await providerAuthService.isProviderInstalled('claude');
-    const errorContent = !installed
-      ? 'Claude Code is not installed. Please install it first: https://docs.anthropic.com/en/docs/claude-code'
-      : error.message;
+    // const errorContent = !installed
+    //   ? 'Claude Code is not installed. Please install it first: https://docs.anthropic.com/en/docs/claude-code'
+    //   : error.message;  // [CHANGED 2026-06-01] add a friendly branch for the un-resumable extended-thinking 400 so users see guidance, not a raw API error
+    let errorContent;
+    if (!installed) {
+      errorContent = 'Claude Code is not installed. Please install it first: https://docs.anthropic.com/en/docs/claude-code';
+    } else if (isUnmodifiableThinkingError(error)) { // [ADDED 2026-06-01] long-session interleaved-thinking resume can no longer validate a signed thinking block
+      errorContent = `This conversation can't be continued. It grew long enough that Claude Code summarized its history, and an extended-thinking block in the last turn can no longer be verified by the Anthropic API — a known limitation when resuming long sessions that used Think/Ultrathink. Your messages are safe and still readable, but this thread is stuck. Please start a new conversation to keep going. Tip: keep long-running work in shorter sessions, or turn off Think/Ultrathink for very long ones.`;
+    } else {
+      errorContent = error.message;
+    }
 
     // Send error to WebSocket
     ws.send(createNormalizedMessage({ kind: 'error', content: errorContent, sessionId: capturedSessionId || sessionId || null, provider: 'claude' }));
