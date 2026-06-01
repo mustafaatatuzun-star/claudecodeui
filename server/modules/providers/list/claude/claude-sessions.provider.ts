@@ -297,6 +297,21 @@ export class ClaudeSessionsProvider implements IProviderSessions {
       return [];
     }
 
+    // Partial streaming (includePartialMessages): the SDK wraps each raw
+    // Anthropic stream event as { type: 'stream_event', event: {...} }.
+    // Forward only thinking deltas as a live preview; text/signature deltas
+    // are intentionally ignored so assistant text stays a single final message.
+    if (raw.type === 'stream_event') {
+      const event = readObjectRecord(raw.event);
+      if (event?.type === 'content_block_delta') {
+        const delta = readObjectRecord(event.delta);
+        if (delta?.type === 'thinking_delta' && typeof delta.thinking === 'string' && delta.thinking) {
+          return [createNormalizedMessage({ kind: 'thinking_delta', content: delta.thinking, sessionId, provider: PROVIDER })];
+        }
+      }
+      return [];
+    }
+
     if (raw.type === 'content_block_delta' && raw.delta?.text) {
       return [createNormalizedMessage({ kind: 'stream_delta', content: raw.delta.text, sessionId, provider: PROVIDER })];
     }
