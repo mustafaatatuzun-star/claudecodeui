@@ -129,6 +129,9 @@ export function normalizedToChatMessages(messages: NormalizedMessage[]): ChatMes
         if (msg.content?.trim()) {
           converted.push({
             type: 'assistant',
+            // Carry the stable message id so the React key does not change as a
+            // live preview streams (keeps the Reasoning shimmer/duration steady).
+            id: msg.id,
             content: unescapeWithMathProtection(msg.content),
             timestamp: msg.timestamp,
             isThinking: true,

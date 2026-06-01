@@ -36,8 +36,11 @@ export function upsertThinkingStream(
   };
   const idx = realtime.findIndex((m) => m.id === id);
   if (idx >= 0) {
+    // Preserve the original creation timestamp across delta updates so the
+    // preview keeps a stable identity (and the renderer's duration timer can
+    // accumulate) instead of re-stamping "now" on every chunk.
     const next = [...realtime];
-    next[idx] = msg;
+    next[idx] = { ...msg, timestamp: realtime[idx].timestamp };
     return next;
   }
   return [...realtime, msg];

@@ -20,6 +20,8 @@ test('upsert creates one live thinking message and replaces it on update', () =>
   rt = upsertThinkingStream(rt, 'sess-1', 'Think harder', 'claude', '2026-06-01T00:00:01.000Z');
   assert.equal(rt.length, 1);
   assert.equal(rt[0].content, 'Think harder');
+  // Original creation timestamp is preserved across updates (stable identity).
+  assert.equal(rt[0].timestamp, '2026-06-01T00:00:00.000Z');
 });
 
 test('upsert preserves other realtime messages and order', () => {
