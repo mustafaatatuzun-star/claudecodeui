@@ -110,6 +110,18 @@ export function useChatRealtimeHandlers({
     if (sid) sessionStore.clearThinkingStream(sid);
   }, [sessionStore]);
 
+  // Cancel any pending thinking-preview flush on unmount so a debounced timer
+  // can't fire a store write after the component is gone (mirrors the stream timer).
+  useEffect(() => {
+    return () => {
+      if (thinkingTimerRef.current) {
+        clearTimeout(thinkingTimerRef.current);
+        thinkingTimerRef.current = null;
+      }
+      accumulatedThinkingRef.current = '';
+    };
+  }, []);
+
   useEffect(() => {
     if (!latestMessage) return;
     if (lastProcessedMessageRef.current === latestMessage) return;
