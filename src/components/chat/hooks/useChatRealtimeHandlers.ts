@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 import { usePaletteOps } from '../../../contexts/PaletteOpsContext';
@@ -98,6 +98,17 @@ export function useChatRealtimeHandlers({
 }: UseChatRealtimeHandlersArgs) {
   const paletteOps = usePaletteOps();
   const lastProcessedMessageRef = useRef<LatestChatMessage | null>(null);
+  const accumulatedThinkingRef = useRef('');
+  const thinkingTimerRef = useRef<number | null>(null);
+
+  const clearThinkingPreview = useCallback((sid: string | null | undefined) => {
+    if (thinkingTimerRef.current) {
+      clearTimeout(thinkingTimerRef.current);
+      thinkingTimerRef.current = null;
+    }
+    accumulatedThinkingRef.current = '';
+    if (sid) sessionStore.clearThinkingStream(sid);
+  }, [sessionStore]);
 
   useEffect(() => {
     if (!latestMessage) return;
@@ -179,6 +190,20 @@ export function useChatRealtimeHandlers({
     /* ---------------------------------------------------------------- */
 
     const sid = msg.sessionId || activeViewSessionId;
+
+    // --- Live thinking preview: buffer like stream_delta ---
+    if (msg.kind === 'thinking_delta') {
+      const text = msg.content || '';
+      if (!text) return;
+      accumulatedThinkingRef.current += text;
+      if (!thinkingTimerRef.current) {
+        thinkingTimerRef.current = window.setTimeout(() => {
+          thinkingTimerRef.current = null;
+          if (sid) sessionStore.updateThinkingStream(sid, accumulatedThinkingRef.current, provider);
+        }, 100);
+      }
+      return;
+    }
 
     // --- Streaming: buffer for performance ---
     if (msg.kind === 'stream_delta') {
@@ -268,6 +293,7 @@ export function useChatRealtimeHandlers({
           sessionStore.finalizeStreaming(sid);
         }
         accumulatedStreamRef.current = '';
+        clearThinkingPreview(sid);
 
         setIsLoading(false);
         setCanAbortSession(false);
@@ -316,9 +342,17 @@ export function useChatRealtimeHandlers({
         setIsLoading(false);
         setCanAbortSession(false);
         setClaudeStatus(null);
+        clearThinkingPreview(sid);
         onSessionInactive?.(sid);
         onSessionNotProcessing?.(sid);
         pendingViewSessionRef.current = null;
+        break;
+      }
+
+      case 'thinking': {
+        // Authoritative thinking block for this turn has landed — drop the
+        // ephemeral live preview so reasoning is not shown twice.
+        clearThinkingPreview(sid);
         break;
       }
 
@@ -390,5 +424,6 @@ export function useChatRealtimeHandlers({
     onWebSocketReconnect,
     sessionStore,
     paletteOps,
+    clearThinkingPreview,
   ]);
 }
